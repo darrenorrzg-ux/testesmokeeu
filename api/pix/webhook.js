@@ -1,5 +1,11 @@
 // Vercel Serverless Function: POST /api/pix/webhook
+// SmokePay — assinatura no formato t=<unix>,v1=<hmac>
 import crypto from 'crypto';
+
+// ===== WEBHOOK SECRET HARDCODED =====
+// Se você não tiver o secret, deixa vazio ('') que a validação é pulada
+const SMOKE_WEBHOOK_SECRET = '';
+// =====================================
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -7,10 +13,8 @@ export default async function handler(req, res) {
   }
 
   const signature = req.headers['x-webhook-signature'];
-  const webhookSecret = process.env.SMOKE_WEBHOOK_SECRET;
 
-  // Validação HMAC-SHA256 no formato SmokePay: t=<unix>,v1=<hmac>
-  if (webhookSecret && signature) {
+  if (SMOKE_WEBHOOK_SECRET && signature) {
     try {
       const fields = Object.fromEntries(
         signature.split(',').map(part => {
@@ -21,22 +25,20 @@ export default async function handler(req, res) {
 
       const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
       const expected = crypto
-        .createHmac('sha256', webhookSecret)
+        .createHmac('sha256', SMOKE_WEBHOOK_SECRET)
         .update(`${fields.t}.${rawBody}`)
         .digest('hex');
 
-      const fresh = Math.abs(Date.now() / 1000 - Number(fields.t)) <= 300; // 5 min
+      const fresh = Math.abs(Date.now() / 1000 - Number(fields.t)) <= 300;
       const valid =
         fields.v1 &&
         fields.v1.length === expected.length &&
         crypto.timingSafeEqual(Buffer.from(fields.v1, 'hex'), Buffer.from(expected, 'hex'));
 
       if (!fresh || !valid) {
-        console.warn('Webhook SmokePay: assinatura inválida/expirada');
         return res.status(401).json({ error: 'Assinatura inválida' });
       }
     } catch (e) {
-      console.error('Erro na validação da assinatura SmokePay:', e);
       return res.status(401).json({ error: 'Assinatura inválida' });
     }
   }

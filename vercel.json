@@ -1,0 +1,17 @@
+{
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/api/pix/create",
+      "destination": "https://atenaspay.com.br/api/pix/create"
+    },
+    {
+      "source": "/api/pix/status/:id",
+      "destination": "https://atenaspay.com.br/api/pix/:id"
+    },
+    {
+      "source": "/api/pix/:id",
+      "destination": "https://atenaspay.com.br/api/pix/:id"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "pammela-lorrany-atenaspay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "P\u00e1gina oficial Pamela Lorrany com checkout PIX autom\u00e1tico Atenas Pay",
+  "scripts": {
+    "start": "serve ."
+  },
+  "dependencies": {},
+  "type": "module"
+}

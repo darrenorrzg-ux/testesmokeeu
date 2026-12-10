@@ -5,9 +5,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key');
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  if (req.method === 'OPTIONS') return res.status(200).end();
 
   const id = req.query.id || (req.url ? req.url.split('/').pop().split('?')[0] : '');
 
@@ -15,10 +13,14 @@ export default async function handler(req, res) {
     return res.status(400).json({ success: false, error: 'ID da transação não fornecido' });
   }
 
-  const apiKey = (process.env.ATENAS_API_KEY || req.headers['x-api-key'] || 'atenaspay_live_67f2106db3bbffd75b7274c97b7c8b2df04ac8ad8068059041559be4b0cd03cc').trim();
+  const apiKey = (
+    process.env.SMOKE_API_KEY ||
+    req.headers['x-api-key'] ||
+    'smoke_live_2f1651436567e8255a4d0c412884fa256b6c0c27ca384334d67d8ac5dff3cf22'
+  ).trim();
 
   try {
-    const response = await fetch(`https://atenaspay.com.br/api/pix/${encodeURIComponent(id)}`, {
+    const response = await fetch(`https://smokepay.com.br/api/pix/${encodeURIComponent(id)}`, {
       method: 'GET',
       headers: {
         'x-api-key': apiKey,

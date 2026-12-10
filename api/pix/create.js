@@ -1,7 +1,6 @@
 // Vercel Serverless Function: POST /api/pix/create
-// Integração Oficial Atenas Pay
+// Integração Oficial SmokePay
 export default async function handler(req, res) {
-  // CORS Headers
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
@@ -10,10 +9,7 @@ export default async function handler(req, res) {
     'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, x-api-key'
   );
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
+  if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') {
     return res.status(405).json({ success: false, error: 'Método não permitido. Utilize POST.' });
   }
@@ -21,23 +17,23 @@ export default async function handler(req, res) {
   try {
     let body = req.body;
     if (typeof body === 'string') {
-      try {
-        body = JSON.parse(body);
-      } catch (e) {
-        body = {};
-      }
+      try { body = JSON.parse(body); } catch { body = {}; }
     }
     body = body || {};
 
     const { amount, description, customer, product } = body;
 
-    // Chave da Atenas Pay via variável de ambiente da Vercel ou cabeçalho do cliente
-    const apiKey = (process.env.ATENAS_API_KEY || req.headers['x-api-key'] || 'atenaspay_live_67f2106db3bbffd75b7274c97b7c8b2df04ac8ad8068059041559be4b0cd03cc').trim();
+    // Chave SmokePay via env (recomendado) ou header
+    const apiKey = (
+      process.env.SMOKE_API_KEY ||
+      req.headers['x-api-key'] ||
+      'smoke_live_2f1651436567e8255a4d0c412884fa256b6c0c27ca384334d67d8ac5dff3cf22'
+    ).trim();
 
     if (!apiKey) {
       return res.status(400).json({
         success: false,
-        error: 'Chave de API da Atenas Pay não configurada. Configure a variável ATENAS_API_KEY na Vercel ou informe sua chave diretamente.',
+        error: 'Chave de API SmokePay não configurada. Defina SMOKE_API_KEY na Vercel.',
         code: 'MISSING_API_KEY'
       });
     }
@@ -51,15 +47,19 @@ export default async function handler(req, res) {
       });
     }
 
+    // external_id para idempotência (padrão SmokePay)
     const externalId = `pedido-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
 
-    // Monta o payload oficial para a Atenas Pay
+    // URL pública de webhook (opcional, mas recomendado pela doc)
+    const webhookUrl =
+      process.env.SMOKE_WEBHOOK_URL ||
+      `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers['x-forwarded-host'] || req.headers.host}/api/pix/webhook`;
+
     const payload = {
       amount: parseFloat(numAmount.toFixed(2)),
       description: description || 'Assinatura VIP Pamela Lorrany',
       external_id: externalId,
-      expiration: 1800, // 30 minutos
-      reuse_pending: false
+      webhook_url: webhookUrl
     };
 
     if (customer && typeof customer === 'object') {
@@ -71,6 +71,7 @@ export default async function handler(req, res) {
       if (customer.document) {
         payload.customer.document = String(customer.document).replace(/\D/g, '');
       }
+      if (customer.email) payload.customer.email = customer.email;
     }
 
     if (product && typeof product === 'object') {
@@ -80,8 +81,7 @@ export default async function handler(req, res) {
       };
     }
 
-    // Chamada oficial à API Atenas Pay com User-Agent para proteção Cloudflare
-    const response = await fetch('https://atenaspay.com.br/api/pix/create', {
+    const response = await fetch('https://smokepay.com.br/api/pix/create', {
       method: 'POST',
       headers: {
         'x-api-key': apiKey,
@@ -93,20 +93,19 @@ export default async function handler(req, res) {
 
     const responseText = await response.text();
     let data;
-    try {
-      data = JSON.parse(responseText);
-    } catch (e) {
-      console.error('Resposta não-JSON da Atenas Pay:', responseText);
+    try { data = JSON.parse(responseText); }
+    catch {
+      console.error('Resposta não-JSON da SmokePay:', responseText);
       return res.status(response.status || 502).json({
         success: false,
-        error: `Resposta inesperada do gateway Atenas Pay (${response.status})`,
+        error: `Resposta inesperada do gateway SmokePay (${response.status})`,
         raw: responseText
       });
     }
 
     if (!response.ok || !data.success) {
-      console.error('Erro retornado pela Atenas Pay:', data);
-      const errorMessage = data.message || data.error || (data.errors && data.errors[0]?.description) || 'Erro ao emitir cobrança PIX na Atenas Pay';
+      console.error('Erro retornado pela SmokePay:', data);
+      const errorMessage = data.message || data.error || (data.errors && data.errors[0]?.description) || 'Erro ao emitir cobrança PIX na SmokePay';
       return res.status(response.status >= 400 ? response.status : 400).json({
         success: false,
         error: errorMessage,
@@ -118,10 +117,9 @@ export default async function handler(req, res) {
     const pixCode = tx.pix_copia_cola || tx.copy_paste;
 
     if (!pixCode) {
-      console.error('Transação sem código PIX retornado:', tx);
       return res.status(502).json({
         success: false,
-        error: 'O gateway Atenas Pay não retornou o código PIX copia e cola.',
+        error: 'O gateway SmokePay não retornou o código PIX copia e cola.',
         details: data
       });
     }
@@ -140,10 +138,10 @@ export default async function handler(req, res) {
       transaction: tx
     });
   } catch (err) {
-    console.error('Erro interno no servidor ao chamar Atenas Pay:', err);
+    console.error('Erro interno ao chamar SmokePay:', err);
     return res.status(500).json({
       success: false,
-      error: 'Falha de comunicação entre o servidor e a Atenas Pay: ' + err.message
+      error: 'Falha de comunicação entre o servidor e a SmokePay: ' + err.message
     });
   }
 }
